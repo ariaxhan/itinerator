@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import Map from './Map';
 
 const extractCoverPhoto = (text) => {
   console.log("Extracting cover photo...");
@@ -48,6 +47,7 @@ const RegexMatcher = ({ text, onExtract }) => {
     if (text) {
       handleExtract(text);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-extract only when text changes
   }, [text]);
 
   return (
