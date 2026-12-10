@@ -1,19 +1,9 @@
-import { initializeApp } from 'firebase/app';
-import { addDoc, collection, getFirestore } from 'firebase/firestore';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Question from '../components/Question';
 import '../css/quiz.css';
+import { saveQuiz } from '../services/store';
 
-const firebaseConfig = {
-  apiKey: "AIzaSyB9cb7zySwiYnXgqWnQKgb8L84Q4Y-eYZY",
-  authDomain: "itinerator-bf719.firebaseapp.com",
-  projectId: "itinerator-bf719",
-  storageBucket: "itinerator-bf719.appspot.com",
-  messagingSenderId: "1086600294636",
-  appId: "1:1086600294636:web:75ff5886022f30a853f5c9",
-  measurementId: "G-M9TB6E76QY"
-};
 
 function preprocessInput(data) {
   return {
@@ -35,16 +25,13 @@ function preprocessInput(data) {
 
 let isSubmitting = false; // Global variable to ensure submitQuiz is only called once
 
-export async function submitQuiz(db, answers, navigate) {
+export function submitQuiz(answers, navigate) {
   if (isSubmitting) return; // Check if submitQuiz has already been called
   isSubmitting = true; // Set the flag to true to prevent further submissions
 
   try {
-    const processedAnswers = preprocessInput(answers);
-    const quizResponsesRef = collection(db, 'quizResponses');
-    const docRef = await addDoc(quizResponsesRef, processedAnswers);
-    console.log('Quiz submitted successfully!', docRef.id);
-    navigate(`/results/${docRef.id}`);
+    const id = saveQuiz(preprocessInput(answers));
+    navigate(`/results/${id}`);
   } catch (error) {
     console.error('Error submitting quiz:', error);
   } finally {
@@ -68,20 +55,9 @@ const Quiz = () => {
     destinationAddress: '',
     packingList: 'No'
   });
-  const [db, setDb] = useState(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const app = initializeApp(firebaseConfig);
-    const firestore = getFirestore(app);
-    setDb(firestore);
-
-    return () => {
-      // Cleanup if needed
-    };
-  }, []);
 
   const handleAnswerSelection = (question, answer) => {
     setAnswers(prevAnswers => ({
@@ -94,7 +70,7 @@ const Quiz = () => {
     if (isSubmitted) return; // Check if the submission has already happened
     setIsSubmitted(true); // Set the submission state to true
 
-    await submitQuiz(db, answers, navigate);
+    submitQuiz(answers, navigate);
   };
 
   return (
@@ -114,7 +90,7 @@ const Quiz = () => {
           </div>
           <div className="subtitle">Quiz</div>
           
-          {db && (
+          {(
             <>
               <Question
                 question="What city are you in?"

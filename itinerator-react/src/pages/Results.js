@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, onSnapshot, updateDoc } from 'firebase/firestore'
+import { addDoc, collection } from 'firebase/firestore'
 import html2canvas from 'html2canvas'
 import jsPDF from 'jspdf'
 import React, { useEffect, useRef, useState } from 'react'
@@ -9,6 +9,7 @@ import '../css/results.css'
 import Map from '../components/Map'
 import RegexMatcher from '../components/RegexMatcher'
 import { initEngine, generateItinerary, isWebGPUSupported } from '../services/webllm'
+import { loadQuiz, saveItinerary } from '../services/store'
 
 const Results = () => {
   const { quizId } = useParams()
@@ -29,10 +30,11 @@ const Results = () => {
     })
 
     if (quizId) {
-      const docRef = doc(db, 'quizResponses', quizId)
-      const unsubscribeDoc = onSnapshot(docRef, async (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data()
+      const run = async () => {
+        const data = loadQuiz(quizId)
+        if (!data) {
+          setError('This itinerary was created in another browser or has been cleared. Take the quiz to make a new one.')
+        } else {
           if (data.itinerary) {
             setResponse(data.itinerary)
           } else if (!generationStarted.current) {
@@ -54,7 +56,8 @@ const Results = () => {
               const itinerary = await generateItinerary(data)
               setGenerating(false)
 
-              await updateDoc(docRef, { itinerary })
+              setResponse(itinerary)
+              saveItinerary(quizId, itinerary)
             } catch (err) {
               console.error('Generation error:', err)
               setError(err.message || 'Failed to generate itinerary')
@@ -62,16 +65,11 @@ const Results = () => {
               setGenerating(false)
             }
           }
-        } else {
-          console.log('No such document!')
         }
-      })
-
-      return () => {
-        unsubscribeDoc()
-        unsubscribeAuth()
       }
+      run()
     }
+    return () => unsubscribeAuth()
   }, [quizId])
 
   const saveAsPDF = () => {
@@ -84,10 +82,6 @@ const Results = () => {
       pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight)
       pdf.save('itinerary.pdf')
     })
-  }
-
-  const getShareableLink = () => {
-    return `${window.location.origin}/itinerary/${quizId}`
   }
 
   const saveToProfile = async () => {
@@ -199,12 +193,6 @@ const Results = () => {
                 <div className="actions">
                   <button className="button" onClick={saveAsPDF}>
                     Save as PDF
-                  </button>
-                  <button
-                    className="button"
-                    onClick={() => navigator.clipboard.writeText(getShareableLink())}
-                  >
-                    Copy Shareable Link
                   </button>
                   <button className="button" onClick={saveToProfile}>
                     Save to Profile
