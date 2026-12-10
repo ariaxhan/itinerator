@@ -142,7 +142,7 @@ const Results = () => {
           <h2>Downloading AI Model</h2>
           <p className="model-progress">{modelProgress}</p>
           <p className="model-hint">
-            This only happens once — the model is cached for future visits.
+            First visit downloads about 2.4 GB (about 1.1 GB on smaller GPUs). It is cached for future visits.
           </p>
         </div>
       )
