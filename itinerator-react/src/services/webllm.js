@@ -69,7 +69,7 @@ Rules:
 - Every stop gets a time, a one-line reason it fits this traveler, and how to get there from the previous stop (walk 10 min, metro line, cab, etc).
 - Each day has its own character and shape. Do not repeat the same opening, the same sequence, the same sentence patterns or the same place across days. Mix early starts and slow mornings, one big sight with many small stops, a neighborhood deep dive with a day trip.
 - Stay inside the city (or one clearly labeled day trip). Never borrow places from other cities.
-- Give prices in the city's own currency.
+- Give prices in the local currency of the city you are planning (yen in Kyoto, pesos in Mexico City), never in the example's euros.
 - Match the budget, companions, transport and weather you are given. Do not mention preferences that were not given.
 - Be concrete and brief. No intro paragraph, no closing pep talk.
 
@@ -148,8 +148,10 @@ export async function generateItinerary(quizAnswers) {
     ],
     temperature: 0.8,
     top_p: 0.9,
-    frequency_penalty: 0.4,
-    presence_penalty: 0.3,
+    // frequency_penalty 0.4 / presence_penalty 0.3 made long Qwen3.5 outputs
+    // collapse into word salad on live runs; a mild multiplicative penalty
+    // curbs repetition without punishing every reused list marker and newline.
+    repetition_penalty: 1.05,
     max_tokens: 1800,
     extra_body: { enable_thinking: false },
   })
