@@ -223,5 +223,7 @@ export async function generateItinerary(quizAnswers) {
     const more = await complete([...messages, { role: 'assistant', content: draft }, { role: 'user', content: ask }], maxTokens)
     text = `${draft}\n\n${more}`
   }
-  return mergeLocations(text)
+  // No lodging is asked for, so "your hotel" is a stand-in the model keeps
+  // writing despite the rule; word it as a plain reference instead.
+  return mergeLocations(text).replace(/\byour (hotel|accommodation|lodging)\b/gi, "where you're staying")
 }
