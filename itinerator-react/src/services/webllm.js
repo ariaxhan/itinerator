@@ -36,11 +36,6 @@ async function pickModel() {
   return MODEL_ID
 }
 
-function isMemoryError(err) {
-  const msg = String((err && err.message) || err).toLowerCase()
-  return /memory|out of memory|oom|allocat|buffer size|device (was )?lost|exceed/.test(msg)
-}
-
 async function load(modelId, onProgress) {
   const e = await webllm.CreateMLCEngine(modelId, { initProgressCallback: onProgress })
   loadedModelId = modelId
@@ -54,7 +49,10 @@ export async function initEngine(onProgress) {
   try {
     engine = await load(first, onProgress)
   } catch (err) {
-    if (first === FALLBACK_MODEL_ID || !isMemoryError(err)) throw err
+    // Any 4B load failure retries on 2B. Running out of GPU memory loses the
+    // device, and WebLLM then rejects with "Object has already been disposed",
+    // which no memory-error pattern matches. If 2B fails too, its error surfaces.
+    if (first === FALLBACK_MODEL_ID) throw err
     console.warn(`[itinerator] ${first} failed (${err.message}); falling back to ${FALLBACK_MODEL_ID}`)
     engine = await load(FALLBACK_MODEL_ID, onProgress)
   }
@@ -65,7 +63,7 @@ const SYSTEM_PROMPT = `You are a local who knows the city inside out and writes 
 
 Rules:
 - Name real places: specific restaurants, cafes, markets, parks, museums, streets and neighborhoods that exist in that city. Never write generic labels like "a local restaurant", "a museum" or "explore the area".
-- Never output placeholders, brackets or template text such as [Your hotel], [Restaurant name], TBD or N/A. If a detail was not given, decide it yourself with a real place.
+- Never output placeholders, brackets or template text such as [Your hotel], [Restaurant name], TBD or N/A, and never write "your hotel", "your accommodation" or "your starting point". If a detail was not given, decide it yourself with a real place.
 - Every stop gets a time, a one-line reason it fits this traveler, and how to get there from the previous stop (walk 10 min, metro line, cab, etc).
 - Each day has its own character and shape. Do not repeat the same opening, the same sequence, the same sentence patterns or the same place across days. Mix early starts and slow mornings, one big sight with many small stops, a neighborhood deep dive with a day trip.
 - Stay inside the city (or one clearly labeled day trip). Never borrow places from other cities.
@@ -83,12 +81,11 @@ Example of one day at the right level of detail (Lisbon, food and history, moder
 - **15:00** Ferry from Cais do Sodre to Cacilhas (10 min, EUR 1.40) for the skyline view back across the Tagus.
 - **20:00** Dinner at Ponto Final on the Cacilhas waterfront, then the ferry back.
 
+Write every day of the trip first. Only after the last day, end the whole itinerary with one single "## Locations" section (never one per day): up to 10 of the places you named across all days, each on its own line as "* Place Name: latitude, longitude" with plain decimal numbers (no degree signs, no N/E letters). Use only letters, spaces and apostrophes in those place names. For example:
+
 ## Locations
 * Pastelaria Alcoa: 38.7107, -9.1420
-* Museu do Fado: 38.7114, -9.1275
-* Ponto Final: 38.6862, -9.1497
-
-End with a "## Locations" section in exactly that format: up to 10 of the places you named, each on its own line as "* Place Name: latitude, longitude" with plain decimal numbers (no degree signs, no N/E letters). Use only letters, spaces and apostrophes in those place names.`
+* Museu do Fado: 38.7114, -9.1275`
 
 // Quiz.js fills unanswered questions with filler like "a random city" or
 // "pick a random place in the city"; treat those as not given.
@@ -101,9 +98,22 @@ function given(value) {
   return v
 }
 
+const WORD_NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+
+// "3 days", "three days", "a week", "weekend" -> days (1-10); null if unclear.
+export function dayCount(timeframe) {
+  const t = String(timeframe || '').toLowerCase()
+  if (/weekend/.test(t)) return 2
+  const m = t.match(/(\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten)\s*(day|night|week)/)
+  if (!m) return null
+  const n = (Number(m[1]) || WORD_NUMBERS[m[1]]) * (m[2] === 'week' ? 7 : 1)
+  return n >= 1 ? Math.min(n, 10) : null
+}
+
 export function buildPrompt(answers = {}) {
   const city = given(answers.city)
   const days = given(answers.timeframe)
+  const n = days ? dayCount(days) : 3
 
   const fields = [
     ['Trip length', days],
@@ -126,36 +136,92 @@ export function buildPrompt(answers = {}) {
     '',
     ...fields.map(([k, v]) => `${k}: ${v}`),
     '',
-    days
-      ? `Write one "## Day N: <theme>" section for each day of the trip.`
-      : 'Plan three days, each as a "## Day N: <theme>" section.',
+    n
+      ? `This trip is ${n} day${n > 1 ? 's' : ''}. Write exactly ${n} day section${n > 1 ? 's' : ''}, "## Day 1: <theme>"${n > 1 ? ` through "## Day ${n}: <theme>". Do not stop before Day ${n}` : ''}.`
+      : 'Write one "## Day N: <theme>" section for each day of the trip.',
     'Give rough costs in local currency where they matter.',
   ]
   if (answers.packingList === 'Yes') {
     lines.push('Before the Locations section, add a short "## Packing list" for this city, season and plan.')
   }
-  lines.push('Finish with the "## Locations" section.')
+  lines.push('After the last day, finish with one "## Locations" section for the whole trip.')
   return lines.join('\n')
+}
+
+// About 500 tokens per day plus the Locations block; a flat 1800 cut long trips short.
+export function maxTokensFor(answers = {}) {
+  const n = dayCount(given(answers.timeframe)) || 3
+  return Math.min(5600, Math.max(1800, 500 * n + 600))
+}
+
+const SAMPLING = {
+  temperature: 0.8,
+  top_p: 0.9,
+  // frequency_penalty 0.4 / presence_penalty 0.3 made long Qwen3.5 outputs
+  // collapse into word salad on live runs; a mild multiplicative penalty
+  // curbs repetition without punishing every reused list marker and newline.
+  repetition_penalty: 1.05,
+  extra_body: { enable_thinking: false },
+}
+
+async function complete(messages, max_tokens) {
+  const response = await engine.chat.completions.create({ messages, max_tokens, ...SAMPLING })
+  // Belt and braces: strip any thinking block that slips through.
+  return response.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim()
+}
+
+const LOCATIONS_HEADING = /^#+\s*Locations\s*$/im
+
+function daysWritten(text) {
+  return new Set((text.match(/^#+\s*Day\s*\d+/gim) || []).map((h) => h.match(/\d+/)[0])).size
+}
+
+// The small model sometimes writes a Locations list after every day. Pull every
+// "* Name: lat, lng" line out of those sections into one list at the end.
+export function mergeLocations(text) {
+  const parts = text.split(/^(#+\s*Locations\s*)$/im)
+  if (parts.length <= 3) return text
+  const body = []
+  const seen = new Set()
+  const pins = []
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 1) continue
+    if (i === 0) { body.push(parts[0]); continue }
+    const lines = parts[i].split('\n')
+    let j = 0
+    for (; j < lines.length; j++) {
+      const line = lines[j].trim()
+      if (/^\*\s*[^:]+:\s*-?\d/.test(line)) {
+        const key = line.split(':')[0].toLowerCase()
+        if (!seen.has(key) && pins.length < 10) { seen.add(key); pins.push(line) }
+      } else if (line) break
+    }
+    body.push(lines.slice(j).join('\n'))
+  }
+  return `${body.map((b) => b.trim()).filter(Boolean).join('\n\n')}\n\n## Locations\n${pins.join('\n')}`
 }
 
 export async function generateItinerary(quizAnswers) {
   if (!engine) throw new Error('Engine not initialized')
 
-  const response = await engine.chat.completions.create({
-    messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
-      { role: 'user', content: buildPrompt(quizAnswers) },
-    ],
-    temperature: 0.8,
-    top_p: 0.9,
-    // frequency_penalty 0.4 / presence_penalty 0.3 made long Qwen3.5 outputs
-    // collapse into word salad on live runs; a mild multiplicative penalty
-    // curbs repetition without punishing every reused list marker and newline.
-    repetition_penalty: 1.05,
-    max_tokens: 1800,
-    extra_body: { enable_thinking: false },
-  })
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: buildPrompt(quizAnswers) },
+  ]
+  const maxTokens = maxTokensFor(quizAnswers)
+  let text = await complete(messages, maxTokens)
 
-  // Belt and braces: strip any thinking block that slips through.
-  return response.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim()
+  // Qwen3.5 sometimes ends the turn after Day 1 or skips Locations even when
+  // told the day count. One continuation pass picks up where it stopped.
+  const days = given(quizAnswers.timeframe) ? dayCount(given(quizAnswers.timeframe)) : 3
+  const have = daysWritten(text)
+  if ((days && have < days) || !LOCATIONS_HEADING.test(text)) {
+    const draft = text.replace(/^#+\s*Locations\s*$[\s\S]*/im, '').trim()
+    const ask = days && have < days
+      ? `Continue the same itinerary: write Day ${have + 1}${days > have + 1 ? ` through Day ${days}` : ''}, then one "## Locations" section for the whole trip. Do not repeat earlier days.`
+      : 'Now write only the "## Locations" section for the whole trip.'
+    const more = await complete([...messages, { role: 'assistant', content: draft }, { role: 'user', content: ask }], maxTokens)
+    text = `${draft}\n\n${more}`
+  }
+  return mergeLocations(text)
 }
