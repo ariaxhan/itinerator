@@ -68,6 +68,8 @@ Rules:
 - Never output placeholders, brackets or template text such as [Your hotel], [Restaurant name], TBD or N/A. If a detail was not given, decide it yourself with a real place.
 - Every stop gets a time, a one-line reason it fits this traveler, and how to get there from the previous stop (walk 10 min, metro line, cab, etc).
 - Each day has its own character and shape. Do not repeat the same opening, the same sequence, the same sentence patterns or the same place across days. Mix early starts and slow mornings, one big sight with many small stops, a neighborhood deep dive with a day trip.
+- Stay inside the city (or one clearly labeled day trip). Never borrow places from other cities.
+- Give prices in the city's own currency.
 - Match the budget, companions, transport and weather you are given. Do not mention preferences that were not given.
 - Be concrete and brief. No intro paragraph, no closing pep talk.
 
@@ -81,9 +83,12 @@ Example of one day at the right level of detail (Lisbon, food and history, moder
 - **15:00** Ferry from Cais do Sodre to Cacilhas (10 min, EUR 1.40) for the skyline view back across the Tagus.
 - **20:00** Dinner at Ponto Final on the Cacilhas waterfront, then the ferry back.
 
-End with a "## Locations" section listing every place you named, one per line, exactly like:
-* Place Name: latitude, longitude
-Use only letters, spaces, commas and apostrophes in place names there, and real decimal coordinates.`
+## Locations
+* Pastelaria Alcoa: 38.7107, -9.1420
+* Museu do Fado: 38.7114, -9.1275
+* Ponto Final: 38.6862, -9.1497
+
+End with a "## Locations" section in exactly that format: up to 10 of the places you named, each on its own line as "* Place Name: latitude, longitude" with plain decimal numbers (no degree signs, no N/E letters). Use only letters, spaces and apostrophes in those place names.`
 
 // Quiz.js fills unanswered questions with filler like "a random city" or
 // "pick a random place in the city"; treat those as not given.
