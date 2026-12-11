@@ -1,42 +1,24 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { mapLayout } from '../services/locations.mjs';
+import '../css/dashboard.css';
 
-const Map = ({ locations }) => {
-  const mapRef = useRef(null);
-
+export default function Map({ locations = [], onSelect }) {
+  const ref = useRef(null);
+  const [size, setSize] = useState([0, 0]);
+  const [zoom, setZoom] = useState(0);
+  const [tileError, setTileError] = useState(false);
   useEffect(() => {
-    const loadMap = () => {
-      if (mapRef.current) {
-        const map = new window.google.maps.Map(mapRef.current, {
-          zoom: locations.length > 0 ? 10 : 2,
-          center: locations.length > 0 
-            ? { lat: parseFloat(locations[0].latitude), lng: parseFloat(locations[0].longitude) }
-            : { lat: 0, lng: 0 },
-        });
-
-        locations.forEach(location => {
-          new window.google.maps.Marker({
-            position: { lat: parseFloat(location.latitude), lng: parseFloat(location.longitude) },
-            map: map,
-            title: location.title,
-            label: location.title,
-          });
-        });
-      }
-    };
-
-    if (window.google && window.google.maps) {
-      loadMap();
-    } else {
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=AIzaSyCIIMHgVVhViFHKPkYF002gJptJZDukKvY&libraries=places`;
-      script.async = true;
-      script.defer = true;
-      script.onload = loadMap;
-      document.head.appendChild(script);
-    }
-  }, [locations]);
-
-  return <div ref={mapRef} style={{ width: '100%', height: '400px', marginTop: '20px' }}></div>;
-};
-
-export default Map;
+    const observer = new ResizeObserver(() => setSize([ref.current.clientWidth, ref.current.clientHeight]));
+    observer.observe(ref.current); return () => observer.disconnect();
+  }, []);
+  useEffect(() => { setZoom(0); setTileError(false); }, [locations]);
+  const layout = mapLayout(locations, ...size, zoom);
+  return <div className="library map-shell"><div ref={ref} className="map" role="region" aria-label="Itinerary locations">
+    {layout.tiles.map(tile => <img key={`${tile.url}:${tile.x}:${tile.y}`} className="map-tile" style={{ left: tile.x, top: tile.y }} src={tile.url} alt="" onError={() => setTileError(true)} />)}
+    {layout.pins.map((p, i) => <button key={`${p.title}:${i}`} type="button" className="pin" style={{ left: p.x, top: p.y }} aria-label={`Open ${p.tripName || 'itinerary'}: ${p.title}`} onClick={() => onSelect?.(p)}><span>{i + 1}</span></button>)}
+    {!!layout.pins.length && <div className="zoom"><button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => setZoom(z => z + 1)}>+</button><button type="button" aria-label="Zoom out" disabled={zoom <= -4} onClick={() => setZoom(z => z - 1)}>−</button></div>}
+    {!layout.pins.length && <p className="map-message">No valid coordinates in these itineraries yet. You can still open every trip from the list.</p>}
+    {tileError && <p className="map-message">Map tiles are unavailable. Location pins and the trip list are still usable.</p>}
+    <div className="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></div>
+  </div></div>;
+}

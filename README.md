@@ -1,61 +1,28 @@
-# itinerator
-## AI-Powered Itinerary Generator
+# Itinerator
 
-Experience seamless travel planning with our AI-powered itinerary generator, built using React, Firebase, and Cloudflare Pages. Effortlessly create personalized travel itineraries tailored to your preferences and enjoy a smarter way to plan your next adventure.
+React travel quiz and browser-based AI itinerary generation, with a device library and a Cloudflare account-storage implementation.
 
-<div align="center">
-<img width="736" alt="Screenshot 2024-06-24 at 12 45 17 PM" src="https://github.com/ariaxhan/itinerator/assets/113392746/ffe3d601-91a9-4bd2-bc73-646234b47c08">
+Decision and scope: [docs/DECISION-115.md](docs/DECISION-115.md).
 
-</div>
+## Preview
 
-## Table of Contents
+- Codex concept: [docs/mockups/codex-dashboard.png](docs/mockups/codex-dashboard.png), generated before implementation.
+- Interactive standalone mockup: [docs/mockups/codex.html](docs/mockups/codex.html), served over HTTP with repository-relative assets.
+- React demo routes: `/mockup/codex` (Codex) and `/mockup/claude` (Claude, map-first Atlas); production library: `/dashboard`.
+- Sample trips are explicitly marked and never written to account storage.
 
-- [Features](#features)
-- [Usage](#usage)
-- [Contributing](#contributing)
-- [License](#license)
+## Account architecture
 
-## Features
+Email + password accounts run entirely on Cloudflare: the Pages Function `functions/account/[[path]].js` runs `worker/index.mjs`, which stores users (PBKDF2-SHA256 hashes), sessions (SHA-256 of a random token, HttpOnly Secure cookie, 30 days) and itineraries in D1 `itinerator-accounts` (binding `DB` in `itinerator-react/wrangler.toml`). Every itinerary query is scoped to the signed-in user. Non-GET requests must be same-origin. Old Firebase accounts did not migrate.
 
-- **AI-Powered**: Generates personalized travel itineraries based on user preferences.
-- **Built with React**: Fast, scalable, and easy-to-maintain user interface.
-- **Firebase Integration**: Robust backend services for authentication, database, and hosting.
-- **Cloudflare Pages**: Fast and secure deployment of the web application.
+Guest history retains its original `itinerator:quiz:` browser keys. Every generated guest itinerary appears in the device library. Signed-in users choose individual trips to sync; signing in never silently uploads guest history from a shared device. Account trips can reopen on another device after deployment. AI-generated coordinates are unverified; missing coordinates never hide a trip.
 
-## Usage
+## Checks
 
-1. **Home Page**: Start by entering your travel preferences through a quiz.
+`npm test` runs dependency-free Worker/identity/library tests, including real SQLite queries through a D1-shaped test adapter. It does not test Cloudflare's live D1 runtime.
 
-<div align="center">
-<img width="736" alt="Screenshot 2024-06-24 at 12 46 35 PM" src="https://github.com/ariaxhan/itinerator/assets/113392746/cb6c02e9-f80d-48f8-a414-92aa76864517">
-</div>
+Frontend commands, from `itinerator-react`: `npm install`, `CI=true npm run build`, `CI=true npm test -- --watchAll=false`. The inherited `App.test.js` still expects CRA's removed “learn react” link; that stale baseline test has not been rewritten to manufacture a pass.
 
-2. **Surprise Me**: Alternatively, press the "Surprise Me" button for random values.
+## Deploy
 
-<div align="center">
-<img width="736" alt="Screenshot 2024-06-24 at 12 46 35 PM" src="https://github.com/ariaxhan/itinerator/assets/113392746/2f133848-fd9b-4e79-9e95-34f67cc56767">
-
-</div>
-
-3. **AI-Powered Suggestions**: Receive a personalized travel itinerary based on your inputs.
-
-<div align="center">
-<img width="736" alt="Screenshot 2024-06-24 at 12 47 26 PM" src="https://github.com/ariaxhan/itinerator/assets/113392746/447539d8-5198-4fd5-9ff5-814785f82c53">
-
-</div>
-
-Please note that the options to save or share your itinerary are not yet available.
-
-## Contributing
-
-We welcome contributions to enhance this project! To contribute:
-
-1. Fork the repository.
-2. Create a new branch: `git checkout -b feature/your-feature-name`.
-3. Make your changes and commit them: `git commit -m 'Add some feature'`.
-4. Push to the branch: `git push origin feature/your-feature-name`.
-5. Open a pull request.
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Push to `main`; Cloudflare Pages (`itinerator`, root `itinerator-react`) builds and deploys. Schema changes: add a file under `worker/migrations/`, then `npx wrangler d1 migrations apply itinerator-accounts --remote` from `itinerator-react`.

@@ -1,0 +1,5 @@
+export const demoTrips = [
+  { id: 'demo-kyoto', name: 'Kyoto, slowly', city: 'Japan', timeframe: '5 days', itinerary: '## Day 1 · Old Kyoto\n\n**9:00 AM — Kiyomizu-dera**\n\nA historic temple with sweeping views over Kyoto’s hills.\n\n**12:00 PM — Nishiki Market**\n\nA lively food market for local snacks, seasonal specialties, and Kyoto staples.\n\n**3:30 PM — Arashiyama**\n\nA scenic district of bamboo groves, riverside paths, and mountain views.\n\n## Locations\n* Kiyomizu-dera: 34.9949, 135.7850\n* Nishiki Market: 35.0050, 135.7649\n* Arashiyama: 35.0094, 135.6668' },
+  { id: 'demo-lisbon', name: 'A weekend in Lisbon', city: 'Portugal', timeframe: '3 days', itinerary: '## Day 1 · Through Alfama\n\nStart at the Museu do Fado, walk the hillside streets, and take the ferry to Cacilhas.\n\n## Locations\n* Museu do Fado: 38.7114, -9.1275\n* Ponto Final: 38.6870, -9.1593' },
+  { id: 'demo-italy', name: 'Along the Italian coast', city: 'Italy', timeframe: '7 days', itinerary: '## Day 1 · The Ligurian coast\n\nWalk the harbor in Vernazza, then take the local train to Monterosso.\n\n## Locations\n* Vernazza: 44.1353, 9.6838\n* Monterosso: 44.1460, 9.6544' },
+];

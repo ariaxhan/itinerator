@@ -1,0 +1,10 @@
+name = "itinerator"
+pages_build_output_dir = "build"
+compatibility_date = "2026-10-01"
+
+# Accounts and saved itineraries (email + password, sessions). Schema: ../worker/migrations/.
+[[d1_databases]]
+binding = "DB"
+database_name = "itinerator-accounts"
+database_id = "5ea2b535-300f-40a3-af0e-caaed0ffa8ba"
+migrations_dir = "../worker/migrations"

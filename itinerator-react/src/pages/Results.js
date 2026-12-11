@@ -1,22 +1,26 @@
-import { addDoc, collection } from 'firebase/firestore'
 import html2canvas from 'html2canvas'
 import jsPDF from 'jspdf'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { Link, useParams } from 'react-router-dom'
-import { auth, db } from '../FirebaseConfig'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import '../css/results.css'
 import Map from '../components/Map'
-import RegexMatcher from '../components/RegexMatcher'
+import { extractLocations } from '../services/locations.mjs'
+import { getAccountTrip, saveAccountTrip } from '../services/account'
 import { initEngine, generateItinerary, isWebGPUSupported } from '../services/webllm'
-import { loadQuiz, saveItinerary } from '../services/store'
+import { loadQuiz, saveItinerary, tripForAccount } from '../services/store'
 
 const Results = () => {
   const { quizId } = useParams()
+  const [searchParams] = useSearchParams()
+  const accountSource = searchParams.get('source') === 'account'
   const [response, setResponse] = useState(null)
+  const [accountTrip, setAccountTrip] = useState(null)
   const contentRef = useRef(null)
-  const [user, setUser] = useState(null)
-  const [locations, setLocations] = useState([])
+  const locations = useMemo(() => extractLocations(response || ''), [response])
+  const [selectedPlace, setSelectedPlace] = useState(null)
+  const [saveStatus, setSaveStatus] = useState('')
+  const [saving, setSaving] = useState(false)
   const [loadingModel, setLoadingModel] = useState(false)
   const [modelProgress, setModelProgress] = useState('')
   const [generating, setGenerating] = useState(false)
@@ -25,13 +29,17 @@ const Results = () => {
   const generationStarted = useRef(false)
 
   useEffect(() => {
-    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
-      setUser(user || null)
-    })
-
     if (quizId) {
       const run = async () => {
-        const data = loadQuiz(quizId)
+        let data
+        try {
+          data = accountSource ? null : loadQuiz(quizId)
+          if (!data) {
+            data = await getAccountTrip(quizId)
+            setAccountTrip(data)
+          }
+        }
+        catch (error) { setError(error.message); return }
         if (!data) {
           setError('This itinerary was created in another browser or has been cleared. Take the quiz to make a new one.')
         } else {
@@ -69,8 +77,7 @@ const Results = () => {
       }
       run()
     }
-    return () => unsubscribeAuth()
-  }, [quizId])
+  }, [quizId, accountSource])
 
   const saveAsPDF = () => {
     html2canvas(contentRef.current).then((canvas) => {
@@ -84,27 +91,15 @@ const Results = () => {
     })
   }
 
-  const saveToProfile = async () => {
-    if (!user) {
-      alert('You must be logged in to save the itinerary to your profile.')
-      return
-    }
-
+  const saveToAccount = async () => {
+    setSaving(true)
+    setSaveStatus('')
     try {
-      await addDoc(collection(db, 'users', user.uid, 'savedItineraries'), {
-        quizId,
-        itinerary: response,
-        savedAt: new Date(),
-      })
-      alert('Itinerary saved to your profile successfully!')
+      await saveAccountTrip(quizId, tripForAccount(quizId, response, accountTrip))
+      setSaveStatus('Saved to your account.')
     } catch (error) {
-      console.error('Error saving itinerary: ', error)
-      alert('Failed to save itinerary. Please try again.')
-    }
-  }
-
-  const handleExtract = (locations) => {
-    setLocations(locations)
+      setSaveStatus(error.message)
+    } finally { setSaving(false) }
   }
 
   const renderLoading = () => {
@@ -188,16 +183,20 @@ const Results = () => {
             {response ? (
               <div className="itinerary">
                 <ReactMarkdown>{response}</ReactMarkdown>
-                <RegexMatcher text={response} onExtract={handleExtract} />
-                <Map locations={locations} />
+                <Map locations={locations} onSelect={setSelectedPlace} />
+                {selectedPlace && <p><a href={`https://www.openstreetmap.org/?mlat=${selectedPlace.latitude}&mlon=${selectedPlace.longitude}#map=15/${selectedPlace.latitude}/${selectedPlace.longitude}`} target="_blank" rel="noreferrer">{selectedPlace.title} on OpenStreetMap</a></p>}
+                <p>AI-generated coordinates may be inaccurate. Verify locations before traveling.</p>
                 <div className="actions">
                   <button className="button" onClick={saveAsPDF}>
                     Save as PDF
                   </button>
-                  <button className="button" onClick={saveToProfile}>
-                    Save to Profile
+                  <button className="button" onClick={saveToAccount} disabled={saving}>
+                    {saving ? 'Saving…' : 'Save to account'}
                   </button>
+                  <Link className="button" to="/dashboard">My itineraries</Link>
+                  <Link className="button" to="/login">Sign in</Link>
                 </div>
+                {saveStatus && <p role="status">{saveStatus}</p>}
                 <div className="donate-link">
                   <a
                     href="https://ko-fi.com/ariaxhan"
@@ -219,3 +218,4 @@ const Results = () => {
 }
 
 export default Results
+

@@ -1,76 +1,32 @@
-import { signInWithEmailAndPassword } from 'firebase/auth';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { auth } from '../FirebaseConfig'; // Import the initialized auth service
-import '../css/login.css';
+import { logIn, signUp } from '../services/account';
+import '../css/dashboard.css';
 
-const Login = () => {
+export default function Login({ mode = 'login' }) {
+  const creating = mode === 'signup';
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const navigate = useNavigate(); // Use the useNavigate hook
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await signInWithEmailAndPassword(auth, email, password);
-      alert('Logged in successfully!');
-      navigate('/'); // Redirect to the main home page
-    } catch (error) {
-      console.error('Error logging in:', error);
-      setError('Failed to log in. Please check your credentials and try again.');
-    }
-  };
-
-  return (
-    <div className="container">
-      <div className="content-wrapper">
-        <div className="content">
-          <div className="header">
-            <img
-              loading="lazy"
-              srcSet="https://cdn.builder.io/api/v1/image/assets/TEMP/18c1060fdb7de4a2128a3e5d304fea376e03e36e1f38556ee5a3fa91aae67d3d?apiKey=95bdd6893dbc47d0ac51c502bd26afe2&width=2000 2000w"
-              className="logo"
-              alt="Logo"
-            />
-            <Link to="/" className="title-link">
-              Itinerator
-            </Link>
-          </div>
-          <div className="login-container">
-            <h2>Login</h2>
-            {error && <p className="error">{error}</p>}
-            <form onSubmit={handleLogin} className="login-form">
-              <div className="form-group">
-                <label htmlFor="email">Email:</label>
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="password">Password:</label>
-                <input
-                  type="password"
-                  id="password"
-                  name="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-              <button type="submit">Log In</button>
-            </form>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default Login;
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    try { await (creating ? signUp : logIn)(email, password); navigate('/dashboard'); }
+    catch (e) { setError(e.message); setBusy(false); }
+  }
+  return <div className="library"><main>
+    <Link className="brand" to="/">Itinerator</Link>
+    <h1>{creating ? 'Create your account' : 'Welcome back'}</h1>
+    <p>{creating ? 'Save itineraries to your account and open them on any device.' : 'Sign in to see every itinerary saved to your account.'}</p>
+    <form className="auth-form" onSubmit={submit}>
+      <label>Email<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Password<input type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" type="submit" disabled={busy}>{busy ? 'One moment' : creating ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <p>{creating ? <>Already have an account? <Link to="/login">Sign in</Link></> : <>New here? <Link to="/signup">Create an account</Link></>}</p>
+    <p><Link to="/dashboard">View trips on this device</Link></p>
+    {!creating && <p className="fine">Accounts from the old sign-in system did not carry over. Create a new account with the same email.</p>}
+  </main></div>;
+}

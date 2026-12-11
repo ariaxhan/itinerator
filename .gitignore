@@ -1,0 +1,9 @@
+.env*
+.envrc
+.mcp.json
+node_modules/
+build/
+.wrangler/
+.dev.vars*
+.DS_Store
+graphify-out/
